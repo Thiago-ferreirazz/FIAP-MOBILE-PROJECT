@@ -1,22 +1,34 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { View, Text, Button, Alert } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 
-export default function BarcodeScannerScreen({ navigation }) {
+export default function BarcodeScannerScreen({ navigation, route }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
 
-  function handleBarcodeScanned({ data }) {
-    if (scanned) return;
+  // Fix: useRef como guard síncrono contra múltiplas leituras
+  // A câmera dispara onBarcodeScanned dezenas de vezes por segundo.
+  // useState é assíncrono — o valor no closure só atualiza após o re-render,
+  // permitindo que várias chamadas passem pelo guard antes disso.
+  // useRef.current é atualizado imediatamente, bloqueando as chamadas seguintes.
+  const scannedRef = useRef(false);
 
-    setScanned(true);
+  function handleBarcodeScanned({ data }) {
+    if (scannedRef.current) return;
+    scannedRef.current = true; // bloqueia sincronamente novas leituras
+    setScanned(true);          // atualiza a UI para mostrar o botão "Ler novamente"
 
     Alert.alert('Código lido', data, [
       {
         text: 'OK',
+        // Melhoria 3: devolve o barcode lido junto com os dados do formulário
+        // que foram preservados antes de abrir o scanner
         onPress: () => {
           navigation.navigate('Home', {
             scannedBarcode: data,
+            preservedName: route.params?.currentName,
+            preservedPrice: route.params?.currentPrice,
+            preservedEditingId: route.params?.currentEditingId,
           });
         },
       },
@@ -80,6 +92,7 @@ export default function BarcodeScannerScreen({ navigation }) {
           <Button
             title="Ler novamente"
             onPress={() => {
+              scannedRef.current = false;
               setScanned(false);
             }}
           />
